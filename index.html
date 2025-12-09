@@ -1,0 +1,352 @@
+Copy Crack (Patched) file to installation directory.
+Enjoy!!
+
+-/*
+Aplicación de Nutrición (single-file React)
+- Formulario para ingresar datos del paciente
+- Cálculo de GET (Gasto Energético Total) usando Mifflin-St Jeor
+- Sugerencias de actividad física con tiempos
+- Menú recomendado para 7 días (3 comidas + 2 refrigerios)
+- Diseño con Tailwind CSS (utilizar en proyecto Create React App / Vite + Tailwind)
+
+Instrucciones rápidas:
+1. Crear proyecto con Vite (recommended):
+   npm create vite@latest nutricion-app -- --template react
+   cd nutricion-app
+2. Instalar Tailwind (seguir docs oficiales Tailwind)
+3. Reemplazar src/App.jsx con este archivo y ejecutar:
+   npm install
+   npm run dev
+4. Para integración con APIs de IA (ChatGPT/Gemini): ver sección "Integración IA" al final.
+
+NOTA: Este archivo es una base funcional. Adáptalo a normas locales y revisa medicaciones/enfermedades con un profesional.
+
+Fecha límite solicitada por el usuario: martes 9 de diciembre.
+*/
+
+import React, { useState } from 'react'
+
+const activityFactors = [
+  { key: 'sedentario', label: 'Sedentario (poco o no ejercicio)', factor: 1.2 },
+  { key: 'ligero', label: 'Actividad ligera (1-3 días/sem)', factor: 1.375 },
+  { key: 'moderado', label: 'Actividad moderada (3-5 días/sem)', factor: 1.55 },
+  { key: 'intenso', label: 'Actividad intensa (6-7 días/sem)', factor: 1.725 },
+  { key: 'muy_intenso', label: 'Trabajo físico intenso / atleta', factor: 1.9 }
+]
+
+// Pequeños ajustes por ciertas medicaciones/enfermedades (valores orientativos)
+const diseaseAdjustments = {
+  diabetes: { label: 'Diabetes', multiplier: 0.98 },
+  hipotiroidismo: { label: 'Hipotiroidismo', multiplier: 0.95 },
+  hipertiroidismo: { label: 'Hipertiroidismo', multiplier: 1.05 },
+  estres: { label: 'Estrés crónico', multiplier: 1.03 }
+}
+
+// Plantillas de alimentos (simplificado). Puedes ampliar.
+const foodDatabase = {
+  breakfast: [
+    { name: 'Avena con leche y fruta', kcalPerPortion: 350 },
+    { name: 'Huevos revueltos (2) + pan integral', kcalPerPortion: 320 },
+    { name: 'Yogur natural con granola', kcalPerPortion: 300 }
+  ],
+  lunch: [
+    { name: 'Pollo a la plancha + arroz integral + ensalada', kcalPerPortion: 650 },
+    { name: 'Pasta integral con salsa de tomate y atún', kcalPerPortion: 700 },
+    { name: 'Tacos de pescado (2) + ensalada', kcalPerPortion: 600 }
+  ],
+  dinner: [
+    { name: 'Filete de salmón + verduras al vapor', kcalPerPortion: 550 },
+    { name: 'Ensalada grande con quinoa y garbanzos', kcalPerPortion: 500 },
+    { name: 'Sopa casera + pan integral', kcalPerPortion: 450 }
+  ],
+  snack: [
+    { name: 'Fruta mediana', kcalPerPortion: 80 },
+    { name: 'Puñado de nueces (30 g)', kcalPerPortion: 180 },
+    { name: 'Yogur pequeño', kcalPerPortion: 120 }
+  ]
+}
+
+function calcBMR({ weightKg, heightCm, age, gender }) {
+  // Mifflin-St Jeor
+  // Hombres: BMR = 10*W + 6.25*H - 5*A + 5
+  // Mujeres: BMR = 10*W + 6.25*H - 5*A - 161
+  if (!weightKg || !heightCm || !age) return null
+  const base = 10 * weightKg + 6.25 * heightCm - 5 * age
+  return gender === 'male' ? base + 5 : base - 161
+}
+
+function formatCalories(n) {
+  return Math.round(n) + ' kcal'
+}
+
+function generateMenu(weeklyCalories) {
+  // weeklyCalories = total daily calories
+  // Proporciones: desayuno 25%, comida 35%, cena 30%, refrigerios 5% cada uno
+  const dist = {
+    breakfast: 0.25,
+    lunch: 0.35,
+    dinner: 0.30,
+    snack1: 0.05,
+    snack2: 0.05
+  }
+
+  // Crear 7 días
+  const week = []
+  for (let d = 0; d < 7; d++) {
+    const day = {}
+    for (const key of ['breakfast', 'lunch', 'dinner']) {
+      const target = Math.round(weeklyCalories * dist[key])
+      // escoger item cercano
+      const db = foodDatabase[key]
+      // encontrar el plato más cercano en kcal
+      let best = db[0]
+      let bestDiff = Math.abs(target - best.kcalPerPortion)
+      for (let item of db) {
+        const diff = Math.abs(target - item.kcalPerPortion)
+        if (diff < bestDiff) {
+          best = item
+          bestDiff = diff
+        }
+      }
+      day[key] = { ...best, target }
+    }
+    // snacks
+    const sTarget = Math.round(weeklyCalories * dist.snack1)
+    const snackOptions = foodDatabase.snack
+    const snack1 = snackOptions[Math.floor(Math.random() * snackOptions.length)]
+    const snack2 = snackOptions[Math.floor(Math.random() * snackOptions.length)]
+    day.snack1 = { ...snack1, target: sTarget }
+    day.snack2 = { ...snack2, target: sTarget }
+
+    week.push(day)
+  }
+  return week
+}
+
+function recommendActivities(activityLevel) {
+  // devuelve lista de actividades con tiempos sugeridos por sesión y frecuencia semanal
+  const base = {
+    sedentario: [
+      { name: 'Caminata ligera', timeMin: 30, freqPerWeek: 5 },
+      { name: 'Estiramientos / movilidad', timeMin: 15, freqPerWeek: 7 }
+    ],
+    ligero: [
+      { name: 'Caminata rápida o trote suave', timeMin: 30, freqPerWeek: 4 },
+      { name: 'Entrenamiento de fuerza (básico)', timeMin: 30, freqPerWeek: 3 }
+    ],
+    moderado: [
+      { name: 'Cardio (ciclismo/cinta)', timeMin: 40, freqPerWeek: 4 },
+      { name: 'Entrenamiento de fuerza', timeMin: 45, freqPerWeek: 3 }
+    ],
+    intenso: [
+      { name: 'Intervalos de alta intensidad (HIIT)', timeMin: 20, freqPerWeek: 3 },
+      { name: 'Sesiones de fuerza avanzadas', timeMin: 60, freqPerWeek: 4 }
+    ],
+    muy_intenso: [
+      { name: 'Entrenamiento de resistencia / deporte competitivo', timeMin: 90, freqPerWeek: 5 },
+      { name: 'Recuperación activa', timeMin: 30, freqPerWeek: 7 }
+    ]
+  }
+  return base[activityLevel] || base.sedentario
+}
+
+export default function App() {
+  const [form, setForm] = useState({
+    name: '',
+    age: 30,
+    gender: 'female',
+    weightKg: 70,
+    heightCm: 170,
+    activity: 'sedentario',
+    diseases: [],
+    medications: ''
+  })
+  const [result, setResult] = useState(null)
+
+  function handleChange(e) {
+    const { name, value, type, checked } = e.target
+    if (type === 'checkbox' && name === 'disease') {
+      const val = value
+      setForm(f => {
+        const exists = f.diseases.includes(val)
+        return { ...f, diseases: exists ? f.diseases.filter(x => x !== val) : [...f.diseases, val] }
+      })
+      return
+    }
+    setForm(f => ({ ...f, [name]: type === 'number' ? Number(value) : value }))
+  }
+
+  function compute() {
+    // Validaciones básicas
+    if (!form.weightKg || !form.heightCm || !form.age) {
+      alert('Complete peso, talla y edad (valores numéricos)')
+      return
+    }
+    const bmr = calcBMR(form)
+    const activityFactor = activityFactors.find(a => a.key === form.activity)?.factor || 1.2
+    let get = bmr * activityFactor
+    // aplicar ajustes por enfermedades
+    for (const d of form.diseases) {
+      const adj = diseaseAdjustments[d]
+      if (adj) get *= adj.multiplier
+    }
+
+    const macrosRecommendation = {
+      carbsPerc: 50,
+      proteinPerc: 20,
+      fatPerc: 30
+    }
+
+    const menu = generateMenu(get)
+    const activities = recommendActivities(form.activity)
+
+    setResult({ bmr: Math.round(bmr), get: Math.round(get), macros: macrosRecommendation, menu, activities })
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-lg p-6">
+        <h1 className="text-2xl font-bold mb-4">Aplicación de Nutrición — Cálculo GET & Menú Semanal</h1>
+
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block font-medium">Nombre</label>
+            <input name="name" value={form.name} onChange={handleChange} className="w-full border p-2 rounded mt-1" />
+
+            <label className="block font-medium mt-3">Edad</label>
+            <input name="age" type="number" value={form.age} onChange={handleChange} className="w-full border p-2 rounded mt-1" />
+
+            <label className="block font-medium mt-3">Género</label>
+            <select name="gender" value={form.gender} onChange={handleChange} className="w-full border p-2 rounded mt-1">
+              <option value="female">Femenino</option>
+              <option value="male">Masculino</option>
+            </select>
+
+            <label className="block font-medium mt-3">Peso (kg)</label>
+            <input name="weightKg" type="number" value={form.weightKg} onChange={handleChange} className="w-full border p-2 rounded mt-1" />
+
+            <label className="block font-medium mt-3">Talla (cm)</label>
+            <input name="heightCm" type="number" value={form.heightCm} onChange={handleChange} className="w-full border p-2 rounded mt-1" />
+          </div>
+
+          <div>
+            <label className="block font-medium">Nivel de actividad</label>
+            <select name="activity" value={form.activity} onChange={handleChange} className="w-full border p-2 rounded mt-1">
+              {activityFactors.map(a => <option key={a.key} value={a.key}>{a.label}</option>)}
+            </select>
+
+            <label className="block font-medium mt-3">Enfermedades / condiciones (marcar)</label>
+            <div className="flex flex-col mt-1">
+              {Object.keys(diseaseAdjustments).map(k => (
+                <label key={k} className="inline-flex items-center mt-1">
+                  <input type="checkbox" name="disease" value={k} checked={form.diseases.includes(k)} onChange={handleChange} className="mr-2" />
+                  {diseaseAdjustments[k].label}
+                </label>
+              ))}
+            </div>
+
+            <label className="block font-medium mt-3">Medicaciones (texto)</label>
+            <input name="medications" value={form.medications} onChange={handleChange} className="w-full border p-2 rounded mt-1" />
+
+          </div>
+        </section>
+
+        <div className="mt-6 flex gap-3">
+          <button onClick={compute} className="px-4 py-2 bg-blue-600 text-white rounded">Calcular GET & Generar Menú</button>
+          <button onClick={() => setForm({ name: '', age: 30, gender: 'female', weightKg: 70, heightCm: 170, activity: 'sedentario', diseases: [], medications: '' })} className="px-4 py-2 border rounded">Limpiar</button>
+        </div>
+
+        {result && (
+          <div className="mt-6">
+            <h2 className="text-xl font-semibold">Resultados</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-3">
+              <div className="p-4 border rounded">
+                <div className="font-medium">BMR (Tasa Metabólica Basal)</div>
+                <div className="text-2xl">{formatCalories(result.bmr)}</div>
+                <div className="text-sm text-gray-600">(Fórmula: Mifflin-St Jeor)</div>
+              </div>
+              <div className="p-4 border rounded">
+                <div className="font-medium">GET (Gasto Energético Total)</div>
+                <div className="text-2xl">{formatCalories(result.get)}</div>
+                <div className="text-sm text-gray-600">(Incluye factor de actividad y ajustes por condiciones)</div>
+              </div>
+              <div className="p-4 border rounded">
+                <div className="font-medium">Distribución macro sugerida</div>
+                <div className="mt-2">Carbohidratos: {result.macros.carbsPerc}%</div>
+                <div>Proteínas: {result.macros.proteinPerc}%</div>
+                <div>Grasas: {result.macros.fatPerc}%</div>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <h3 className="text-lg font-semibold">Actividades recomendadas</h3>
+              <ul className="mt-2 list-disc pl-6">
+                {result.activities.map((a, i) => (
+                  <li key={i}>{a.name} — {a.timeMin} minutos por sesión, {a.freqPerWeek} veces por semana</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="mt-6">
+              <h3 className="text-lg font-semibold">Menú recomendado (7 días)</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+                {result.menu.map((day, i) => (
+                  <div key={i} className="border rounded p-3">
+                    <div className="font-medium">Día {i + 1}</div>
+                    <div className="mt-2"><strong>Desayuno:</strong> {day.breakfast.name} — objetivo {day.breakfast.target} kcal</div>
+                    <div><strong>Refrigerio 1:</strong> {day.snack1.name} — objetivo {day.snack1.target} kcal</div>
+                    <div><strong>Comida:</strong> {day.lunch.name} — objetivo {day.lunch.target} kcal</div>
+                    <div><strong>Refrigerio 2:</strong> {day.snack2.name} — objetivo {day.snack2.target} kcal</div>
+                    <div><strong>Cena:</strong> {day.dinner.name} — objetivo {day.dinner.target} kcal</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </div>
+        )}
+
+        <div className="mt-8 p-4 bg-gray-100 rounded">
+          <h3 className="font-semibold">Integración con inteligencias artificiales (opcional)</h3>
+          <p className="text-sm mt-2">Si quieres que las recomendaciones y menús sean generados por modelos como ChatGPT o Gemini, puedes crear una función serverless que reciba los datos del paciente y llame a la API correspondiente para generar textos personalizados, variantes de menú, o planes de ejercicio. A continuación un ejemplo simplificado (Node.js / Express / Serverless):</p>
+
+          <pre className="mt-3 p-3 bg-white border rounded text-xs overflow-auto">
+{`// Ejemplo: POST /api/generate-menu
+// Requiere: OPENAI_API_KEY u otra key de proveedor
+
+const express = require('express')
+const axios = require('axios')
+const app = express()
+app.use(express.json())
+
+app.post('/api/generate-menu', async (req, res) => {
+  const patient = req.body
+  // Con ChatGPT (OpenAI) — pseudo-código
+  const prompt = `Genera un menú semanal para una persona de ${patient.age} años, ${patient.gender}, peso ${patient.weightKg} kg, talla ${patient.heightCm} cm, con ${patient.diseases.join(', ')}. Objetivo calórico: ${patient.get} kcal/día. 3 comidas y 2 refrigerios. Incluye porciones y tiempos.`
+  try {
+    const response = await axios.post('https://api.openai.com/v1/chat/completions', {
+      model: 'gpt-4o-mini', // ejemplo
+      messages: [{ role: 'user', content: prompt }]
+    }, { headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` } })
+
+    res.json({ text: response.data.choices[0].message.content })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+app.listen(3000)
+`}
+          </pre>
+
+          <p className="text-sm mt-2">Para integrar Google Gemini o Cloud AI, crea una ruta similar y cambia la llamada a la API del proveedor. Asegúrate de cumplir con la privacidad de datos (consentimiento y manejo seguro).</p>
+        </div>
+
+        <div className="mt-6 text-sm text-gray-600">* Esta aplicación entrega cálculos aproximados. Consultar con profesional de la salud para decisiones clínicas.</div>
+
+      </div>
+
+    </div>
+  )
+}
+-------------------------------------------------------------------
